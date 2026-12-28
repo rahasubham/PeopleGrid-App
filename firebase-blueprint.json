@@ -1,0 +1,304 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public display profile for a user, keeping PII isolated in private subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "defaultWorkspaceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private user PII and personal UI preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "theme": { "type": "string", "enum": ["Default", "Midnight", "Forest", "Sunset"] },
+        "font": { "type": "string", "enum": ["Plus Jakarta Sans", "Manrope", "Lora"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Tenant company workspace settings and white-label configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "brandColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "maxLength": 7 },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "contactEmail": { "type": "string", "maxLength": 200 },
+        "signerName": { "type": "string", "maxLength": 100 },
+        "botName": { "type": "string", "maxLength": 100 },
+        "botPersona": { "type": "string", "maxLength": 1000 },
+        "defaultLanguage": { "type": "string", "maxLength": 16 },
+        "voiceGender": { "type": "string", "enum": ["female", "male"] },
+        "darkMode": { "type": "boolean" },
+        "showSalesKit": { "type": "boolean" },
+        "plan": { "type": "string", "enum": ["starter", "growth", "enterprise"] },
+        "seatsLimit": { "type": "number" },
+        "seeded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "brandColor", "currency", "plan", "seatsLimit", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "RBAC membership entry for a workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["owner", "admin", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "workspaceId", "displayName", "role", "joinedAt"]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Pending invite allowing an invited email address to join a workspace.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "workspaceId", "workspaceName", "role", "invitedBy", "createdAt"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "Open or closed job requisition.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "dept": { "type": "string", "enum": ["Engineering", "Sales", "Marketing", "Operations", "HR", "Finance"] },
+        "level": { "type": "string", "enum": ["Junior", "Mid", "Senior", "Lead"] },
+        "skills": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Open", "Closed"] },
+        "jd": { "type": "string", "maxLength": 10000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "dept", "level", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Candidate": {
+      "title": "Candidate",
+      "description": "Applicant tracked in the hiring pipeline.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "jobId": { "type": "string", "maxLength": 128 },
+        "stage": { "type": "string", "enum": ["Applied", "Screening", "Interview", "Offer", "Hired", "Rejected"] },
+        "interviewDate": { "type": "string", "maxLength": 20 },
+        "rating": { "type": "string", "maxLength": 4 },
+        "notes": { "type": "string", "maxLength": 5000 },
+        "matchScore": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "stage", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Employee directory record including leave balance and checklists.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "dept": { "type": "string", "enum": ["Engineering", "Sales", "Marketing", "Operations", "HR", "Finance"] },
+        "email": { "type": "string", "maxLength": 200 },
+        "salary": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Active", "Onboarding", "Offboarding", "Exited"] },
+        "leaveBalance": { "type": "number" },
+        "nextReviewDate": { "type": "string", "maxLength": 20 },
+        "onboardingTasks": { "type": "array", "description": "Max 20 task items { t, d }" },
+        "offboardingTasks": { "type": "array", "description": "Max 20 task items { t, d }" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "dept", "salary", "status", "leaveBalance", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Employee leave request and approval status.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["PTO", "Sick", "Casual", "Unpaid"] },
+        "fromDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "toDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "days": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "decidedBy": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeId", "employeeName", "type", "fromDate", "toDate", "days", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Policy": {
+      "title": "Policy",
+      "description": "Company HR policy document used in the handbook and AI HR assistant.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 10000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "content", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ChecklistTemplate": {
+      "title": "ChecklistTemplate",
+      "description": "Reusable onboarding checklist template.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tasks": { "type": "array", "description": "Max 20 strings" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "tasks", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit trail entry for actions within the workspace.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "entityType": { "type": "string", "maxLength": 40 },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "actorId", "createdAt"]
+    },
+    "WorkspaceMembershipIndex": {
+      "title": "WorkspaceMembershipIndex",
+      "description": "User-scoped index doc pointing to workspaces a user belongs to.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "admin", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "workspaceName", "role", "joinedAt"]
+    },
+    "Interview": {
+      "title": "Interview",
+      "description": "Structured AI candidate interview record with answers, transcript, and scored hiring report.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "minLength": 24, "maxLength": 64, "pattern": "^int_[a-zA-Z0-9_\\-]+$" },
+        "jobId": { "type": "string", "maxLength": 128 },
+        "jobTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "jobLevel": { "type": "string", "enum": ["Junior", "Mid", "Senior", "Lead"] },
+        "dept": { "type": "string", "enum": ["Engineering", "Sales", "Marketing", "Operations", "HR", "Finance"] },
+        "candidateId": { "type": "string", "maxLength": 128 },
+        "candidateName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "candidateEmail": { "type": "string", "maxLength": 200 },
+        "interviewerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "greeting": { "type": "string", "maxLength": 600 },
+        "focus": { "type": "string", "enum": ["balanced", "technical", "behavioral", "leadership"] },
+        "language": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "status": { "type": "string", "enum": ["invited", "in_progress", "completed"] },
+        "overallScore": { "type": "number" },
+        "recommendation": { "type": "string", "enum": ["Strong Hire", "Hire", "Maybe", "Pass"] },
+        "tabSwitches": { "type": "number" },
+        "durationSec": { "type": "number" },
+        "hrNotes": { "type": "string", "maxLength": 5000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["token", "jobTitle", "jobLevel", "dept", "candidateName", "interviewerName", "focus", "language", "status", "createdBy"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Minimal public user profile."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only PII and UI preferences."
+    },
+    "/users/{userId}/memberships/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMembershipIndex" },
+      "description": "User-owned index of accessible workspaces."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Pending workspace invitations keyed by deterministic id."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Company workspace root document."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Workspace member RBAC documents."
+    },
+    "/workspaces/{workspaceId}/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/Job" },
+      "description": "Workspace job postings."
+    },
+    "/workspaces/{workspaceId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/Candidate" },
+      "description": "Workspace candidates pipeline."
+    },
+    "/workspaces/{workspaceId}/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Workspace employees directory."
+    },
+    "/workspaces/{workspaceId}/leaves/{leaveId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Workspace leave requests."
+    },
+    "/workspaces/{workspaceId}/policies/{policyId}": {
+      "schema": { "$ref": "#/entities/Policy" },
+      "description": "Workspace company policies."
+    },
+    "/workspaces/{workspaceId}/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/ChecklistTemplate" },
+      "description": "Workspace onboarding checklist templates."
+    },
+    "/workspaces/{workspaceId}/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Workspace audit log entries."
+    },
+    "/workspaces/{workspaceId}/interviews/{interviewId}": {
+      "schema": { "$ref": "#/entities/Interview" },
+      "description": "Workspace AI interviews and scored hiring reports."
+    },
+    "/interviewSessions/{token}": {
+      "schema": { "$ref": "#/entities/Interview" },
+      "description": "Public capability-token session for shareable candidate interviews (get-only, one-time completion)."
+    }
+  }
+}

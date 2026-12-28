@@ -1,0 +1,361 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --brand: #0f766e;
+  --font-ui: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 18%, transparent);
+  }
+
+  button,
+  [role="button"] {
+    transition:
+      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 160ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      filter 150ms ease,
+      opacity 150ms ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  button:active:not(:disabled),
+  [role="button"]:active:not([aria-disabled="true"]) {
+    transform: scale(0.965);
+  }
+
+  /* Subtle lift and brand-tinted border feedback on bordered/action buttons */
+  :is(main, header, [role="dialog"]) button.border:not(:disabled):not(.btn-brand):hover,
+  :is(main, [role="dialog"]) a.border:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--brand) 42%, transparent);
+    box-shadow: 0 3px 10px -4px rgba(15, 23, 42, 0.16);
+  }
+
+  :is(main, [role="dialog"]) a.border {
+    transition:
+      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 160ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
+  }
+
+  :is(main, [role="dialog"]) a.border:active {
+    transform: translateY(0) scale(0.97);
+  }
+
+  /* Smooth hover nudge for inactive sidebar navigation buttons */
+  aside nav button {
+    transition:
+      transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 150ms ease,
+      color 150ms ease,
+      box-shadow 160ms ease;
+  }
+
+  aside nav button:hover:not(:disabled) {
+    transform: translateX(2px);
+  }
+
+  aside nav button:active:not(:disabled) {
+    transform: translateX(1px) scale(0.985);
+  }
+
+  /* Tactile hover & press on dark/danger/solid action buttons without .btn-brand */
+  :is(main, [role="dialog"]) button[class*="bg-rose-"]:hover:not(:disabled),
+  :is(main, [role="dialog"]) button[class*="bg-emerald-"]:hover:not(:disabled),
+  :is(main, [role="dialog"]) button[class*="bg-amber-"]:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+  }
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-brand {
+  background-color: var(--brand);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12), 0 4px 12px -4px color-mix(in srgb, var(--brand) 48%, transparent);
+  transition:
+    filter 150ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 170ms ease;
+}
+.btn-brand:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px -2px rgba(15, 23, 42, 0.16), 0 10px 20px -6px color-mix(in srgb, var(--brand) 58%, transparent);
+}
+.btn-brand:active:not(:disabled) {
+  transform: translateY(0) scale(0.968);
+  filter: brightness(0.98);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+.btn-brand:disabled {
+  box-shadow: none;
+}
+
+.text-brand {
+  color: var(--brand);
+}
+
+.bg-brand-soft {
+  background-color: color-mix(in srgb, var(--brand) 11%, transparent);
+}
+
+.border-brand {
+  border-color: var(--brand);
+}
+
+/* Subtle refined scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+html[data-custom-theme="true"] .app-shell {
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+
+html[data-custom-theme="true"] .app-sidebar {
+  background-color: var(--theme-side) !important;
+  color: var(--theme-side-text) !important;
+  border-right: 1px solid var(--theme-side-border);
+}
+
+html[data-custom-theme="true"] .app-sidebar-border {
+  border-color: var(--theme-side-border) !important;
+}
+
+html[data-custom-theme="true"] .app-sidebar-title {
+  color: var(--theme-side-text) !important;
+}
+
+html[data-custom-theme="true"] .app-sidebar-muted {
+  color: var(--theme-side-muted) !important;
+}
+
+html[data-custom-theme="true"] .app-sidebar-item {
+  color: var(--theme-side-text) !important;
+}
+
+html[data-custom-theme="true"] .app-sidebar-item:hover {
+  background-color: color-mix(in srgb, var(--brand) 14%, transparent) !important;
+}
+
+html[data-custom-theme="true"] .app-sidebar-select {
+  background-color: var(--theme-card) !important;
+  border-color: var(--theme-side-border) !important;
+  color: var(--theme-side-text) !important;
+}
+
+html[data-custom-theme="true"] .app-header {
+  background-color: color-mix(in srgb, var(--theme-card) 92%, transparent) !important;
+  border-color: var(--theme-border) !important;
+  color: var(--theme-text) !important;
+}
+
+html[data-custom-theme="true"] main :is(section, form, article, aside, .theme-card):is(.bg-white, .dark\:bg-slate-900, .dark\:bg-slate-950),
+html[data-custom-theme="true"] .theme-card {
+  background-color: var(--theme-card) !important;
+  border-color: var(--theme-border) !important;
+}
+
+html[data-custom-theme="true"] main :is(.bg-white, .dark\:bg-slate-900):not(.btn-brand):not([type="checkbox"]) {
+  background-color: var(--theme-card);
+}
+
+html[data-custom-theme="true"] main :is(.bg-slate-50, .dark\:bg-slate-950, .bg-slate-100, .dark\:bg-slate-800):not(.btn-brand):not(input):not(select):not(textarea) {
+  background-color: var(--theme-surface);
+}
+
+html[data-custom-theme="true"] main :is(.border-slate-200, .border-slate-100, .border-slate-300, .dark\:border-slate-800, .dark\:border-slate-700) {
+  border-color: var(--theme-border);
+}
+
+html[data-custom-theme="true"] main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), select, textarea):not(.bg-transparent),
+html[data-custom-theme="true"] .app-header input {
+  background-color: var(--theme-input) !important;
+  border-color: var(--theme-border) !important;
+  color: var(--theme-text) !important;
+}
+
+html[data-custom-theme="true"] main :is(.text-slate-900, .text-slate-800, .dark\:text-slate-100, .dark\:text-slate-50):not(.btn-brand):not(.text-white) {
+  color: var(--theme-text);
+}
+
+html[data-custom-theme="true"] main :is(.text-slate-500, .text-slate-400, .dark\:text-slate-400, .dark\:text-slate-500) {
+  color: var(--theme-muted);
+}
+
+html[data-custom-theme="true"] .theme-surface {
+  background-color: var(--theme-surface) !important;
+  border-color: var(--theme-border) !important;
+}
+
+@keyframes avatar-talk {
+  from { height: 8px; }
+  to { height: 26px; }
+}
+
+.avatar-mouth-talking {
+  animation: avatar-talk 0.28s ease-in-out infinite alternate;
+}
+
+@keyframes chat-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.chat-msg-enter {
+  animation: chat-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes stream-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.15; }
+}
+
+.stream-caret {
+  display: inline-block;
+  width: 6px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -2px;
+  border-radius: 1px;
+  background-color: var(--brand);
+  animation: stream-caret-blink 0.9s steps(1) infinite;
+}
+
+@keyframes voice-ring-expand {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+.voice-ring {
+  animation: voice-ring-expand 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  pointer-events: none;
+}
+
+.voice-ring-delay {
+  animation: voice-ring-expand 2.1s cubic-bezier(0.16, 1, 0.3, 1) 0.7s infinite;
+  pointer-events: none;
+}
+
+.voice-ring-fast {
+  animation: voice-ring-expand 1.25s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes eq-pulse {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+
+.eq-bar {
+  transform-origin: center;
+  animation: eq-pulse 0.85s ease-in-out infinite;
+}
+
+.eq-bar-idle {
+  transform: scaleY(0.22);
+  transform-origin: center;
+}
+
+.avatar-ring-brand {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 38%, transparent);
+}
+
+.assistant-card-hover {
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms ease, background-color 160ms ease;
+}
+
+.assistant-card-hover:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--brand) 48%, transparent);
+}
+
+@keyframes welcome-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.welcome-banner-enter {
+  animation: welcome-enter 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-mouth-talking,
+  .chat-msg-enter,
+  .stream-caret,
+  .voice-ring,
+  .voice-ring-delay,
+  .voice-ring-fast,
+  .eq-bar,
+  .welcome-banner-enter {
+    animation: none;
+  }
+  .avatar-mouth-talking {
+    height: 16px;
+  }
+  .assistant-card-hover:hover,
+  .btn-brand:hover:not(:disabled),
+  .btn-brand:active:not(:disabled),
+  button:active:not(:disabled),
+  aside nav button:hover:not(:disabled),
+  :is(main, header, [role="dialog"]) button.border:not(:disabled):hover,
+  :is(main, [role="dialog"]) a.border:hover {
+    transform: none;
+  }
+}

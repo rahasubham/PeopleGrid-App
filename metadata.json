@@ -1,0 +1,6 @@
+{
+  "name": "HR Operations Suite",
+  "description": "Multi-tenant HR operations platform with cloud database, team access controls, recruitment ATS, resume matching, onboarding, leave approvals, payroll summaries, and server-side AI HR assistant.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

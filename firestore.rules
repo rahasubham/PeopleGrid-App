@@ -1,0 +1,912 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isPhoneVerified() {
+      return isSignedIn()
+        && ('phone_number' in request.auth.token)
+        && request.auth.token.phone_number is string
+        && request.auth.token.phone_number.size() > 5;
+    }
+    function isVerifiedIdentity() {
+      return isVerified() || isPhoneVerified();
+    }
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isPlatformAdmin() {
+      return isVerified() && request.auth.token.email.lower() == 'sr1104970@gmail.com';
+    }
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isReqString(data, key, minLen, maxLen) {
+      return (key in data) && data[key] is string && data[key].size() >= minLen && data[key].size() <= maxLen;
+    }
+    function isValidEmailStr(val) {
+      return val is string && val.size() >= 3 && val.size() <= 200 && val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+    function safeEmailKey(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+    function isMember(workspaceId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+    }
+    function memberRole(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.role;
+    }
+    function isWorkspaceAdmin(workspaceId) {
+      return isMember(workspaceId) && (memberRole(workspaceId) == 'owner' || memberRole(workspaceId) == 'admin');
+    }
+    function isWorkspaceOwner(workspaceId) {
+      return isMember(workspaceId) && memberRole(workspaceId) == 'owner';
+    }
+    function isValidTaskList(list) {
+      return list is list && list.size() <= 20 && (
+        list.size() == 0 || (list[0] is map && list[0].keys().hasOnly(['t', 'd']) && list[0].t is string && list[0].t.size() <= 200 && list[0].d is bool)
+      );
+    }
+    function isValidStringList(list, maxItems, maxLen) {
+      return list is list && list.size() <= maxItems && (
+        list.size() == 0 || (list[0] is string && list[0].size() <= maxLen)
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'defaultWorkspaceId', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isReqString(data, 'displayName', 1, 100)
+        && isOptString(data, 'photoURL', 500)
+        && isOptString(data, 'defaultWorkspaceId', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'phone', 'theme', 'font',
+          'avatarMode', 'avatarSource', 'customAvatarData',
+          'elevenLabsVoiceId', 'elevenLabsVoiceName', 'updatedAt'
+        ])
+        && data.uid == userId
+        && data.email is string
+        && (data.email == '' || isValidEmailStr(data.email))
+        && isOptString(data, 'phone', 32)
+        && (!('theme' in data) || data.theme in ['Default', 'Midnight', 'Forest', 'Sunset', 'Ocean', 'Royal', 'Graphite', 'Rose', 'Amber', 'Nord'])
+        && (!('font' in data) || data.font in ['Plus Jakarta Sans', 'Inter', 'DM Sans', 'Manrope', 'Lora', 'Playfair Display'])
+        && (!('avatarMode' in data) || data.avatarMode in ['default', 'personal'])
+        && (!('avatarSource' in data) || data.avatarSource in ['profile', 'custom'])
+        && (!('customAvatarData' in data) || (
+          data.customAvatarData is string
+          && data.customAvatarData.size() <= 60000
+          && (data.customAvatarData == '' || data.customAvatarData.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+        ))
+        && (!('elevenLabsVoiceId' in data) || (
+          data.elevenLabsVoiceId is string
+          && (data.elevenLabsVoiceId == '' || data.elevenLabsVoiceId.matches('^[a-zA-Z0-9]{10,64}$'))
+        ))
+        && isOptString(data, 'elevenLabsVoiceName', 80)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMembershipIndex(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'workspaceName', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['workspaceId', 'workspaceName', 'role', 'joinedAt'])
+        && data.workspaceId == workspaceId
+        && isReqString(data, 'workspaceName', 1, 120)
+        && data.role in ['owner', 'admin', 'member']
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'brandColor', 'currency', 'plan', 'seatsLimit', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'brandColor', 'currency', 'contactEmail',
+          'signerName', 'botName', 'botPersona', 'defaultLanguage', 'voiceGender',
+          'darkMode', 'showSalesKit', 'plan', 'seatsLimit', 'seeded', 'createdAt', 'updatedAt'
+        ])
+        && data.id == workspaceId
+        && isValidId(data.ownerId)
+        && isReqString(data, 'name', 1, 120)
+        && data.brandColor is string && data.brandColor.matches('^#[0-9a-fA-F]{6}$')
+        && isReqString(data, 'currency', 1, 8)
+        && isOptString(data, 'contactEmail', 200)
+        && isOptString(data, 'signerName', 100)
+        && isOptString(data, 'botName', 100)
+        && isOptString(data, 'botPersona', 1000)
+        && isOptString(data, 'defaultLanguage', 16)
+        && (!('voiceGender' in data) || data.voiceGender in ['female', 'male'])
+        && (!('darkMode' in data) || data.darkMode is bool)
+        && (!('showSalesKit' in data) || data.showSalesKit is bool)
+        && (!('seeded' in data) || data.seeded is bool)
+        && data.plan in ['starter', 'growth', 'enterprise']
+        && data.seatsLimit is number && data.seatsLimit >= 1 && data.seatsLimit <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, workspaceId, memberId) {
+      return data.keys().hasAll(['uid', 'workspaceId', 'displayName', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'workspaceId', 'displayName', 'role', 'joinedAt'])
+        && data.uid == memberId
+        && data.workspaceId == workspaceId
+        && isReqString(data, 'displayName', 1, 100)
+        && data.role in ['owner', 'admin', 'member']
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['email', 'workspaceId', 'workspaceName', 'role', 'invitedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'workspaceId', 'workspaceName', 'role', 'invitedBy', 'createdAt'])
+        && isValidEmailStr(data.email)
+        && isValidId(data.workspaceId)
+        && isReqString(data, 'workspaceName', 1, 120)
+        && data.role in ['admin', 'member']
+        && isValidId(data.invitedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll(['title', 'dept', 'level', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'dept', 'level', 'skills', 'status', 'jd', 'createdBy', 'createdAt', 'updatedAt'])
+        && isReqString(data, 'title', 1, 120)
+        && data.dept in ['Engineering', 'Sales', 'Marketing', 'Operations', 'HR', 'Finance']
+        && data.level in ['Junior', 'Mid', 'Senior', 'Lead']
+        && isOptString(data, 'skills', 500)
+        && data.status in ['Open', 'Closed']
+        && isOptString(data, 'jd', 10000)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCandidate(data) {
+      return data.keys().hasAll(['name', 'stage', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'email', 'jobId', 'stage', 'interviewDate', 'rating', 'notes', 'matchScore', 'createdBy', 'createdAt', 'updatedAt'])
+        && isReqString(data, 'name', 1, 120)
+        && isOptString(data, 'email', 200)
+        && isOptString(data, 'jobId', 128)
+        && data.stage in ['Applied', 'Screening', 'Interview', 'Offer', 'Hired', 'Rejected']
+        && isOptString(data, 'interviewDate', 20)
+        && isOptString(data, 'rating', 4)
+        && isOptString(data, 'notes', 5000)
+        && (!('matchScore' in data) || (data.matchScore is number && data.matchScore >= 0 && data.matchScore <= 100))
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['name', 'role', 'dept', 'salary', 'status', 'leaveBalance', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'role', 'dept', 'email', 'salary', 'startDate', 'status',
+          'leaveBalance', 'nextReviewDate', 'onboardingTasks', 'offboardingTasks',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isReqString(data, 'name', 1, 120)
+        && isReqString(data, 'role', 1, 120)
+        && data.dept in ['Engineering', 'Sales', 'Marketing', 'Operations', 'HR', 'Finance']
+        && isOptString(data, 'email', 200)
+        && data.salary is number && data.salary >= 0 && data.salary <= 100000000
+        && isOptString(data, 'startDate', 20)
+        && data.status in ['Active', 'Onboarding', 'Offboarding', 'Exited']
+        && data.leaveBalance is number && data.leaveBalance >= 0 && data.leaveBalance <= 365
+        && isOptString(data, 'nextReviewDate', 20)
+        && (!('onboardingTasks' in data) || isValidTaskList(data.onboardingTasks))
+        && (!('offboardingTasks' in data) || isValidTaskList(data.offboardingTasks))
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeeTrash(data, employeeId) {
+      return data.keys().hasAll([
+          'originalId', 'name', 'role', 'dept', 'salary', 'status',
+          'leaveBalance', 'createdBy', 'archivedLeaves', 'deletedBy', 'deletedAt'
+        ])
+        && data.keys().hasOnly([
+          'originalId', 'name', 'role', 'dept', 'email', 'salary', 'startDate', 'status',
+          'leaveBalance', 'nextReviewDate', 'onboardingTasks', 'offboardingTasks',
+          'createdBy', 'archivedLeaves', 'deletedBy', 'deletedByName', 'deletedAt'
+        ])
+        && data.originalId == employeeId
+        && isReqString(data, 'name', 1, 120)
+        && isReqString(data, 'role', 1, 120)
+        && data.dept in ['Engineering', 'Sales', 'Marketing', 'Operations', 'HR', 'Finance']
+        && isOptString(data, 'email', 200)
+        && data.salary is number && data.salary >= 0 && data.salary <= 100000000
+        && isOptString(data, 'startDate', 20)
+        && data.status in ['Active', 'Onboarding', 'Offboarding', 'Exited']
+        && data.leaveBalance is number && data.leaveBalance >= 0 && data.leaveBalance <= 365
+        && isOptString(data, 'nextReviewDate', 20)
+        && (!('onboardingTasks' in data) || isValidTaskList(data.onboardingTasks))
+        && (!('offboardingTasks' in data) || isValidTaskList(data.offboardingTasks))
+        && isValidId(data.createdBy)
+        && data.archivedLeaves is list && data.archivedLeaves.size() <= 250
+        && isValidId(data.deletedBy)
+        && isOptString(data, 'deletedByName', 100)
+        && data.deletedAt is timestamp;
+    }
+
+    function isValidLeave(data) {
+      return data.keys().hasAll(['employeeId', 'employeeName', 'type', 'fromDate', 'toDate', 'days', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['employeeId', 'employeeName', 'type', 'fromDate', 'toDate', 'days', 'status', 'notes', 'decidedBy', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.employeeId)
+        && isReqString(data, 'employeeName', 1, 120)
+        && data.type in ['PTO', 'Sick', 'Casual', 'Unpaid']
+        && isReqString(data, 'fromDate', 8, 20)
+        && isReqString(data, 'toDate', 8, 20)
+        && data.days is number && data.days > 0 && data.days <= 365
+        && data.status in ['Pending', 'Approved', 'Rejected']
+        && isOptString(data, 'notes', 1000)
+        && isOptString(data, 'decidedBy', 128)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPolicy(data) {
+      return data.keys().hasAll(['title', 'content', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'content', 'category', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isReqString(data, 'title', 1, 120)
+        && isReqString(data, 'content', 1, 10000)
+        && isOptString(data, 'category', 60)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll(['name', 'tasks', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'tasks', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isReqString(data, 'name', 1, 100)
+        && isValidStringList(data.tasks, 20, 200)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['action', 'actorId', 'createdAt'])
+        && data.keys().hasOnly(['action', 'entityType', 'actorId', 'actorName', 'createdAt'])
+        && isReqString(data, 'action', 1, 300)
+        && isOptString(data, 'entityType', 40)
+        && isValidId(data.actorId)
+        && isOptString(data, 'actorName', 100)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInterviewToken(token) {
+      return token is string && token.size() >= 24 && token.size() <= 64 && token.matches('^int_[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInterviewScore(val) {
+      return val is number && val >= 0 && val <= 100;
+    }
+
+    function isValidScorecardMap(sc) {
+      return sc is map
+        && sc.keys().hasAll(['overallScore', 'recommendation', 'competencies', 'summary', 'strengths', 'redFlags', 'nextRoundQuestions', 'questionReviews', 'evaluatedAt'])
+        && sc.keys().hasOnly(['overallScore', 'recommendation', 'competencies', 'summary', 'strengths', 'redFlags', 'standoutQuote', 'nextRoundQuestions', 'questionReviews', 'evaluatedAt'])
+        && isValidInterviewScore(sc.overallScore)
+        && sc.recommendation in ['Strong Hire', 'Hire', 'Maybe', 'Pass']
+        && sc.competencies is map
+        && sc.competencies.keys().hasAll(['roleFit', 'communication', 'problemSolving', 'cultureAlignment'])
+        && sc.competencies.keys().hasOnly(['roleFit', 'communication', 'problemSolving', 'cultureAlignment'])
+        && isValidInterviewScore(sc.competencies.roleFit)
+        && isValidInterviewScore(sc.competencies.communication)
+        && isValidInterviewScore(sc.competencies.problemSolving)
+        && isValidInterviewScore(sc.competencies.cultureAlignment)
+        && sc.summary is string && sc.summary.size() <= 4000
+        && isValidStringList(sc.strengths, 10, 600)
+        && isValidStringList(sc.redFlags, 10, 600)
+        && (!('standoutQuote' in sc) || (sc.standoutQuote is string && sc.standoutQuote.size() <= 1000))
+        && isValidStringList(sc.nextRoundQuestions, 8, 600)
+        && sc.questionReviews is list && sc.questionReviews.size() <= 20
+        && sc.evaluatedAt is string && sc.evaluatedAt.size() <= 64;
+    }
+
+    function isValidInterview(data) {
+      return data.keys().hasAll([
+          'token', 'jobTitle', 'jobLevel', 'dept', 'candidateName',
+          'interviewerName', 'greeting', 'focus', 'language',
+          'enableFollowUps', 'status', 'questions', 'answers',
+          'tabSwitches', 'durationSec', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'token', 'jobId', 'jobTitle', 'jobLevel', 'dept',
+          'candidateId', 'candidateName', 'candidateEmail',
+          'interviewerName', 'greeting', 'focus', 'language',
+          'voiceId', 'voiceName', 'enableFollowUps', 'isPreview',
+          'status', 'questions', 'answers', 'overallScore',
+          'recommendation', 'scorecard', 'tabSwitches', 'durationSec',
+          'hrNotes', 'createdBy', 'createdAt', 'updatedAt', 'startedAt', 'completedAt'
+        ])
+        && isValidInterviewToken(data.token)
+        && isOptString(data, 'jobId', 128)
+        && isReqString(data, 'jobTitle', 1, 140)
+        && data.jobLevel in ['Junior', 'Mid', 'Senior', 'Lead']
+        && data.dept in ['Engineering', 'Sales', 'Marketing', 'Operations', 'HR', 'Finance']
+        && isOptString(data, 'candidateId', 128)
+        && isReqString(data, 'candidateName', 1, 120)
+        && isOptString(data, 'candidateEmail', 200)
+        && isReqString(data, 'interviewerName', 1, 100)
+        && isOptString(data, 'greeting', 1200)
+        && data.focus in ['balanced', 'technical', 'behavioral', 'leadership']
+        && isReqString(data, 'language', 2, 16)
+        && isOptString(data, 'voiceId', 80)
+        && isOptString(data, 'voiceName', 100)
+        && data.enableFollowUps is bool
+        && (!('isPreview' in data) || data.isPreview is bool)
+        && data.status in ['invited', 'in_progress', 'completed']
+        && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 12
+        && data.answers is list && data.answers.size() <= 20
+        && (!('overallScore' in data) || isValidInterviewScore(data.overallScore))
+        && (!('recommendation' in data) || data.recommendation in ['Strong Hire', 'Hire', 'Maybe', 'Pass'])
+        && (!('scorecard' in data) || isValidScorecardMap(data.scorecard))
+        && data.tabSwitches is number && data.tabSwitches >= 0 && data.tabSwitches <= 1000
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 28800
+        && isOptString(data, 'hrNotes', 5000)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('startedAt' in data) || data.startedAt is timestamp)
+        && (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+
+    function isValidInterviewUpdate(incomingData, existingData) {
+      return incomingData.token == existingData.token
+        && incomingData.createdBy == existingData.createdBy
+        && incomingData.createdAt == existingData.createdAt
+        && incomingData.updatedAt == request.time
+        && isOptString(incomingData, 'candidateEmail', 200)
+        && isOptString(incomingData, 'hrNotes', 5000)
+        && incomingData.status in ['invited', 'in_progress', 'completed']
+        && incomingData.answers is list && incomingData.answers.size() <= 20
+        && (!('overallScore' in incomingData) || isValidInterviewScore(incomingData.overallScore))
+        && (!('recommendation' in incomingData) || incomingData.recommendation in ['Strong Hire', 'Hire', 'Maybe', 'Pass'])
+        && (!('scorecard' in incomingData) || isValidScorecardMap(incomingData.scorecard))
+        && incomingData.tabSwitches is number && incomingData.tabSwitches >= 0 && incomingData.tabSwitches <= 1000
+        && incomingData.durationSec is number && incomingData.durationSec >= 0 && incomingData.durationSec <= 28800
+        && (!('startedAt' in incomingData) || incomingData.startedAt is timestamp)
+        && (!('completedAt' in incomingData) || incomingData.completedAt is timestamp)
+        && incomingData.diff(existingData).affectedKeys().hasOnly([
+          'candidateEmail', 'hrNotes', 'status', 'answers',
+          'overallScore', 'recommendation', 'scorecard',
+          'tabSwitches', 'durationSec', 'startedAt', 'completedAt', 'updatedAt'
+        ]);
+    }
+
+    function isValidInterviewSession(data, token) {
+      return data.keys().hasAll([
+          'token', 'workspaceId', 'interviewId', 'companyName', 'brandColor',
+          'jobTitle', 'jobLevel', 'dept', 'candidateName',
+          'interviewerName', 'greeting', 'focus', 'language',
+          'enableFollowUps', 'status', 'questions', 'answers',
+          'tabSwitches', 'durationSec', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'token', 'workspaceId', 'interviewId', 'companyName', 'brandColor',
+          'jobTitle', 'jobLevel', 'dept', 'candidateName',
+          'interviewerName', 'greeting', 'focus', 'language', 'voiceId',
+          'enableFollowUps', 'status', 'questions', 'answers',
+          'overallScore', 'recommendation', 'scorecard',
+          'tabSwitches', 'durationSec', 'createdAt', 'updatedAt', 'startedAt', 'completedAt'
+        ])
+        && data.token == token
+        && isValidId(data.workspaceId)
+        && isValidId(data.interviewId)
+        && isReqString(data, 'companyName', 1, 120)
+        && data.brandColor is string && data.brandColor.matches('^#[0-9a-fA-F]{6}$')
+        && isReqString(data, 'jobTitle', 1, 140)
+        && data.jobLevel in ['Junior', 'Mid', 'Senior', 'Lead']
+        && data.dept in ['Engineering', 'Sales', 'Marketing', 'Operations', 'HR', 'Finance']
+        && isReqString(data, 'candidateName', 1, 120)
+        && isReqString(data, 'interviewerName', 1, 100)
+        && isOptString(data, 'greeting', 1200)
+        && data.focus in ['balanced', 'technical', 'behavioral', 'leadership']
+        && isReqString(data, 'language', 2, 16)
+        && isOptString(data, 'voiceId', 80)
+        && data.enableFollowUps is bool
+        && data.status in ['invited', 'in_progress', 'completed']
+        && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 12
+        && data.answers is list && data.answers.size() <= 20
+        && (!('overallScore' in data) || isValidInterviewScore(data.overallScore))
+        && (!('recommendation' in data) || data.recommendation in ['Strong Hire', 'Hire', 'Maybe', 'Pass'])
+        && (!('scorecard' in data) || isValidScorecardMap(data.scorecard))
+        && data.tabSwitches is number && data.tabSwitches >= 0 && data.tabSwitches <= 1000
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 28800
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('startedAt' in data) || data.startedAt is timestamp)
+        && (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+
+    function isValidInterviewSessionUpdate(incomingData, existingData, token) {
+      return incomingData.token == token
+        && incomingData.status in ['invited', 'in_progress', 'completed']
+        && incomingData.answers is list && incomingData.answers.size() <= 20
+        && (!('overallScore' in incomingData) || isValidInterviewScore(incomingData.overallScore))
+        && (!('recommendation' in incomingData) || incomingData.recommendation in ['Strong Hire', 'Hire', 'Maybe', 'Pass'])
+        && (!('scorecard' in incomingData) || isValidScorecardMap(incomingData.scorecard))
+        && incomingData.tabSwitches is number && incomingData.tabSwitches >= 0 && incomingData.tabSwitches <= 1000
+        && incomingData.durationSec is number && incomingData.durationSec >= 0 && incomingData.durationSec <= 28800
+        && incomingData.updatedAt == request.time
+        && (!('startedAt' in incomingData) || incomingData.startedAt is timestamp)
+        && (!('completedAt' in incomingData) || incomingData.completedAt is timestamp)
+        && incomingData.diff(existingData).affectedKeys().hasOnly([
+          'status', 'answers', 'overallScore', 'recommendation', 'scorecard',
+          'tabSwitches', 'durationSec', 'startedAt', 'completedAt', 'updatedAt'
+        ]);
+    }
+
+    function isValidInterviewSettings(data) {
+      return data.keys().hasAll(['interviewerName', 'greeting', 'defaultFocus', 'defaultQuestionCount', 'enableFollowUps', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['interviewerName', 'greeting', 'defaultFocus', 'defaultQuestionCount', 'enableFollowUps', 'voiceId', 'voiceName', 'updatedBy', 'updatedAt'])
+        && isReqString(data, 'interviewerName', 1, 100)
+        && isReqString(data, 'greeting', 1, 600)
+        && data.defaultFocus in ['balanced', 'technical', 'behavioral', 'leadership']
+        && data.defaultQuestionCount in [3, 5, 7]
+        && data.enableFollowUps is bool
+        && isOptString(data, 'voiceId', 80)
+        && isOptString(data, 'voiceName', 100)
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBillingConfig(data) {
+      return data.keys().hasAll(['upiId', 'payeeName', 'updatedAt'])
+        && data.keys().hasOnly(['upiId', 'payeeName', 'bankAccountName', 'bankName', 'bankAccountNumber', 'bankIfsc', 'supportContact', 'updatedAt'])
+        && isOptString(data, 'upiId', 120)
+        && (data.upiId == '' || data.upiId.matches('^[a-zA-Z0-9._\\-]{2,}@[a-zA-Z0-9._\\-]{2,}$'))
+        && isReqString(data, 'payeeName', 1, 120)
+        && isOptString(data, 'bankAccountName', 120)
+        && isOptString(data, 'bankName', 120)
+        && isOptString(data, 'bankAccountNumber', 40)
+        && isOptString(data, 'bankIfsc', 30)
+        && isOptString(data, 'supportContact', 200)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUpgradeRequest(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'workspaceName', 'requestedBy', 'requestedByName', 'targetPlan', 'billingCycle', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'workspaceId', 'workspaceName', 'requestedBy', 'requestedByName', 'requestedByEmail',
+          'targetPlan', 'billingCycle', 'paymentMethod', 'transactionRef', 'amountInr', 'amountUsd',
+          'paymentCurrency', 'amountLocal', 'note', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId == workspaceId
+        && isReqString(data, 'workspaceName', 1, 120)
+        && isValidId(data.requestedBy)
+        && isReqString(data, 'requestedByName', 1, 100)
+        && isOptString(data, 'requestedByEmail', 200)
+        && data.targetPlan in ['growth', 'enterprise']
+        && data.billingCycle in ['monthly', 'annual']
+        && (!('paymentMethod' in data) || data.paymentMethod in ['gpay', 'phonepe', 'paytm', 'upi', 'bank', 'intl_bank'])
+        && isOptString(data, 'transactionRef', 100)
+        && (!('amountInr' in data) || (data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 10000000))
+        && (!('amountUsd' in data) || (data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 100000))
+        && isOptString(data, 'paymentCurrency', 8)
+        && (!('amountLocal' in data) || (data.amountLocal is number && data.amountLocal >= 0 && data.amountLocal <= 100000000))
+        && isOptString(data, 'note', 500)
+        && data.status in ['Pending', 'Approved', 'Rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Platform Billing Configuration (read by verified users to pay, writable ONLY by platform owner)
+    match /platformConfig/{docId} {
+      allow get: if docId == 'billing' && isVerifiedIdentity();
+      allow create, update: if docId == 'billing' && isPlatformAdmin()
+        && isValidBillingConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // User public profile (owner read/write; no blanket user scraping)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwnerUid(userId) || isPlatformAdmin());
+      allow create: if isVerifiedIdentity() && isValidId(userId) && isOwnerUid(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedIdentity() && isValidId(userId) && isOwnerUid(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'defaultWorkspaceId', 'updatedAt']);
+      allow delete: if false;
+
+      // Private PII & preferences (strictly owner only)
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwnerUid(userId);
+        allow create: if isVerifiedIdentity() && isValidId(userId) && docId == 'profile' && isOwnerUid(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedIdentity() && isValidId(userId) && docId == 'profile' && isOwnerUid(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'email', 'phone', 'theme', 'font',
+            'avatarMode', 'avatarSource', 'customAvatarData',
+            'elevenLabsVoiceId', 'elevenLabsVoiceName', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // User's workspace membership index
+      match /memberships/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && isOwnerUid(userId);
+        allow list: if isOwnerUid(userId);
+        allow create: if isVerifiedIdentity() && isValidId(userId) && isValidId(workspaceId)
+          && isValidMembershipIndex(incoming(), workspaceId)
+          && incoming().joinedAt == request.time
+          && (
+            (isOwnerUid(userId) && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(userId)).data.role == incoming().role)
+            || isWorkspaceAdmin(workspaceId)
+          );
+        allow update: if isVerifiedIdentity() && isValidId(userId) && isValidId(workspaceId)
+          && isValidMembershipIndex(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().joinedAt == existing().joinedAt
+          && (isOwnerUid(userId) || isWorkspaceAdmin(workspaceId))
+          && incoming().diff(existing()).affectedKeys().hasOnly(['workspaceName', 'role']);
+        allow delete: if isValidId(userId) && isValidId(workspaceId) && (isOwnerUid(userId) || isWorkspaceAdmin(workspaceId));
+      }
+    }
+
+    // Workspace Invitations (email-matched read/list/consume, admin create/delete)
+    match /invites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        (isVerified() && existing().email == request.auth.token.email.lower())
+        || (isVerifiedIdentity() && isWorkspaceAdmin(existing().workspaceId))
+      );
+      allow list: if isVerified() && resource.data.email == request.auth.token.email.lower();
+      allow create: if isVerifiedIdentity() && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && incoming().email == incoming().email.lower()
+        && incoming().invitedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isWorkspaceAdmin(incoming().workspaceId);
+      allow delete: if isValidId(inviteId) && (
+        (isVerified() && existing().email == request.auth.token.email.lower())
+        || (isVerifiedIdentity() && isWorkspaceAdmin(existing().workspaceId))
+      );
+    }
+
+    // Multi-tenant Workspaces
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && (isMember(workspaceId) || isPlatformAdmin());
+      allow create: if isVerifiedIdentity() && isValidId(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().plan == 'starter'
+        && incoming().seatsLimit == 10
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+      allow update: if isVerifiedIdentity() && isValidId(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && (isWorkspaceAdmin(workspaceId) || isPlatformAdmin())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isPlatformAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'brandColor', 'currency', 'contactEmail', 'signerName', 'botName', 'botPersona', 'defaultLanguage', 'voiceGender', 'darkMode', 'showSalesKit', 'plan', 'seatsLimit', 'seeded', 'updatedAt']))
+          || (
+            incoming().plan == existing().plan
+            && incoming().seatsLimit == existing().seatsLimit
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'brandColor', 'currency', 'contactEmail', 'signerName', 'botName', 'botPersona', 'defaultLanguage', 'voiceGender', 'darkMode', 'showSalesKit', 'seeded', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && (isWorkspaceOwner(workspaceId) || isPlatformAdmin());
+
+      // Admin-readable pending invites mirror inside workspace
+      match /pendingInvites/{inviteId} {
+        allow get: if isValidId(workspaceId) && isValidId(inviteId) && isWorkspaceAdmin(workspaceId);
+        allow list: if isWorkspaceAdmin(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(inviteId)
+          && isValidInvite(incoming())
+          && incoming().workspaceId == workspaceId
+          && incoming().email == incoming().email.lower()
+          && incoming().invitedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && isWorkspaceAdmin(workspaceId);
+        allow delete: if isValidId(workspaceId) && isValidId(inviteId) && (
+          (isVerifiedIdentity() && isWorkspaceAdmin(workspaceId))
+          || (isVerified() && existing().email == request.auth.token.email.lower())
+        );
+      }
+
+      // RBAC Members subcollection
+      match /members/{memberId} {
+        allow get: if isValidId(workspaceId) && isValidId(memberId) && (isMember(workspaceId) || isOwnerUid(memberId));
+        allow list: if isMember(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(memberId)
+          && isValidMember(incoming(), workspaceId, memberId)
+          && incoming().joinedAt == request.time
+          && (
+            (isOwnerUid(memberId) && incoming().role == 'owner' && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid)
+            || (
+              isVerified()
+              && isOwnerUid(memberId)
+              && incoming().role in ['admin', 'member']
+              && exists(/databases/$(database)/documents/invites/$(workspaceId + '__' + safeEmailKey(request.auth.token.email)))
+              && get(/databases/$(database)/documents/invites/$(workspaceId + '__' + safeEmailKey(request.auth.token.email))).data.role == incoming().role
+              && get(/databases/$(database)/documents/invites/$(workspaceId + '__' + safeEmailKey(request.auth.token.email))).data.email == request.auth.token.email.lower()
+            )
+            || (isWorkspaceAdmin(workspaceId) && incoming().role in ['admin', 'member'])
+          );
+        allow update: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(memberId)
+          && isValidMember(incoming(), workspaceId, memberId)
+          && isWorkspaceOwner(workspaceId)
+          && memberId != request.auth.uid
+          && incoming().uid == existing().uid
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().role in ['admin', 'member']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(memberId)
+          && ((isWorkspaceOwner(workspaceId) && memberId != request.auth.uid) || (isOwnerUid(memberId) && existing().role != 'owner'));
+      }
+
+      // Jobs subcollection
+      match /jobs/{jobId} {
+        allow get: if isValidId(workspaceId) && isValidId(jobId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(jobId)
+          && isValidJob(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMember(workspaceId);
+        allow update: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(jobId)
+          && isValidJob(incoming())
+          && isMember(workspaceId)
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dept', 'level', 'skills', 'status', 'jd', 'updatedAt']);
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(jobId) && isMember(workspaceId);
+      }
+
+      // Candidates subcollection
+      match /candidates/{candidateId} {
+        allow get: if isValidId(workspaceId) && isValidId(candidateId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(candidateId)
+          && isValidCandidate(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMember(workspaceId);
+        allow update: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(candidateId)
+          && isValidCandidate(incoming())
+          && isMember(workspaceId)
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'jobId', 'stage', 'interviewDate', 'rating', 'notes', 'matchScore', 'updatedAt']);
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(candidateId) && isMember(workspaceId);
+      }
+
+      // Employees subcollection
+      match /employees/{employeeId} {
+        allow get: if isValidId(workspaceId) && isValidId(employeeId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(employeeId)
+          && isValidEmployee(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMember(workspaceId);
+        allow update: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(employeeId)
+          && isValidEmployee(incoming())
+          && isMember(workspaceId)
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'role', 'dept', 'email', 'salary', 'startDate', 'status',
+            'leaveBalance', 'nextReviewDate', 'onboardingTasks', 'offboardingTasks', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(employeeId) && isWorkspaceAdmin(workspaceId);
+      }
+
+      // Employee Recycle Bin (admin only: holds deleted employees + archived leaves for restore)
+      match /employeeTrash/{employeeId} {
+        allow get: if isValidId(workspaceId) && isValidId(employeeId) && isWorkspaceAdmin(workspaceId);
+        allow list: if isWorkspaceAdmin(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(employeeId)
+          && isValidEmployeeTrash(incoming(), employeeId)
+          && incoming().deletedBy == request.auth.uid
+          && incoming().deletedAt == request.time
+          && isWorkspaceAdmin(workspaceId);
+        allow update: if false;
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(employeeId) && isWorkspaceAdmin(workspaceId);
+      }
+
+      // Leave Requests subcollection (terminal state locked after approval/rejection)
+      match /leaves/{leaveId} {
+        allow get: if isValidId(workspaceId) && isValidId(leaveId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(leaveId)
+          && isValidLeave(incoming())
+          && (incoming().createdBy == request.auth.uid || isWorkspaceAdmin(workspaceId))
+          && (incoming().status == 'Pending' || (isWorkspaceAdmin(workspaceId) && incoming().status in ['Approved', 'Rejected'] && isOptString(incoming(), 'decidedBy', 128)))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMember(workspaceId)
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/employees/$(incoming().employeeId));
+        allow update: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(leaveId)
+          && isValidLeave(incoming())
+          && isMember(workspaceId)
+          && existing().status == 'Pending'
+          && incoming().status in ['Approved', 'Rejected']
+          && incoming().decidedBy == request.auth.uid
+          && incoming().employeeId == existing().employeeId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decidedBy', 'updatedAt']);
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(leaveId) && isWorkspaceAdmin(workspaceId);
+      }
+
+      // Company Policies subcollection
+      match /policies/{policyId} {
+        allow get: if isValidId(workspaceId) && isValidId(policyId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(policyId)
+          && isValidPolicy(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMember(workspaceId);
+        allow update: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(policyId)
+          && isValidPolicy(incoming())
+          && isMember(workspaceId)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'updatedBy', 'updatedAt']);
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(policyId) && isWorkspaceAdmin(workspaceId);
+      }
+
+      // Checklist Templates subcollection
+      match /templates/{templateId} {
+        allow get: if isValidId(workspaceId) && isValidId(templateId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(templateId)
+          && isValidTemplate(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMember(workspaceId);
+        allow update: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(templateId)
+          && isValidTemplate(incoming())
+          && isMember(workspaceId)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'tasks', 'updatedBy', 'updatedAt']);
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(templateId) && isWorkspaceAdmin(workspaceId);
+      }
+
+      // Activity Logs (append-only audit trail)
+      match /activityLogs/{logId} {
+        allow get: if isValidId(workspaceId) && isValidId(logId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(logId)
+          && isValidActivityLog(incoming())
+          && incoming().actorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isMember(workspaceId);
+        allow update, delete: if false;
+      }
+
+      // Plan Upgrade Requests (admin creates/cancels pending, platform admin approves/rejects)
+      match /upgradeRequests/{requestId} {
+        allow get: if isValidId(workspaceId) && isValidId(requestId) && (isWorkspaceAdmin(workspaceId) || isPlatformAdmin());
+        allow list: if isWorkspaceAdmin(workspaceId) || isPlatformAdmin();
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(requestId)
+          && isWorkspaceAdmin(workspaceId)
+          && isValidUpgradeRequest(incoming(), workspaceId)
+          && incoming().requestedBy == request.auth.uid
+          && incoming().status == 'Pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isPlatformAdmin() && isValidId(workspaceId) && isValidId(requestId)
+          && isValidUpgradeRequest(incoming(), workspaceId)
+          && existing().status == 'Pending'
+          && incoming().status in ['Approved', 'Rejected']
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().requestedBy == existing().requestedBy
+          && incoming().targetPlan == existing().targetPlan
+          && incoming().billingCycle == existing().billingCycle
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(requestId) && (
+          (isWorkspaceAdmin(workspaceId) && existing().status == 'Pending')
+          || isPlatformAdmin()
+        );
+      }
+
+      // Workspace AI Interviews Settings
+      match /settings/{settingId} {
+        allow get: if isValidId(workspaceId) && settingId == 'interviews' && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create, update: if isVerifiedIdentity() && isValidId(workspaceId) && settingId == 'interviews'
+          && isWorkspaceAdmin(workspaceId)
+          && isValidInterviewSettings(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && settingId == 'interviews' && isWorkspaceAdmin(workspaceId);
+      }
+
+      // Workspace AI Interviews & Scored Hiring Reports
+      match /interviews/{interviewId} {
+        allow get: if isValidId(workspaceId) && isValidId(interviewId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(interviewId)
+          && isWorkspaceAdmin(workspaceId)
+          && isValidInterview(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(interviewId)
+          && isWorkspaceAdmin(workspaceId)
+          && isValidInterviewUpdate(incoming(), existing());
+        allow delete: if isVerifiedIdentity() && isValidId(workspaceId) && isValidId(interviewId) && isWorkspaceAdmin(workspaceId);
+      }
+    }
+
+    // Public-by-unguessable-token AI Interview Sessions (no list; one-time completion lock)
+    match /interviewSessions/{token} {
+      allow get: if isValidInterviewToken(token);
+      allow list: if false;
+      allow create: if isVerifiedIdentity() && isValidInterviewToken(token)
+        && isValidInterviewSession(incoming(), token)
+        && isWorkspaceAdmin(incoming().workspaceId)
+        && incoming().status == 'invited'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidInterviewToken(token)
+        && isValidInterviewSessionUpdate(incoming(), existing(), token)
+        && (
+          (existing().status in ['invited', 'in_progress'] && incoming().status in ['in_progress', 'completed'])
+          || (isVerifiedIdentity() && isWorkspaceAdmin(existing().workspaceId))
+        );
+      allow delete: if isVerifiedIdentity() && isValidInterviewToken(token) && isWorkspaceAdmin(existing().workspaceId);
+    }
+  }
+}
