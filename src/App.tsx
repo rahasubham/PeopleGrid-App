@@ -45,6 +45,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppLogo } from './components/AppLogo';
 import { AuthGate, EmailVerificationGate, WorkspaceOnboarding } from './components/AuthGate';
 import { CandidateInterviewRoom } from './components/CandidateInterviewRoom';
+import { LandingPage } from './components/LandingPage';
 import { LegalModal, type LegalTab } from './components/LegalModal';
 import { TextOutputModal } from './components/Modal';
 import { ResumeScannerModal } from './components/ResumeScannerModal';
@@ -169,6 +170,14 @@ export default function App() {
 function WorkspaceApp() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [authScreen, setAuthScreen] = useState<'landing' | 'signin' | 'signup'>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('login') === '1') return 'signin';
+      if (params.get('signup') === '1') return 'signup';
+    }
+    return 'landing';
+  });
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authNotice, setAuthNotice] = useState('');
@@ -238,6 +247,27 @@ function WorkspaceApp() {
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
       if (welcomeTimer.current) window.clearTimeout(welcomeTimer.current);
     };
+  }, []);
+
+  // Keep canonical URL and og:url synced with the active origin for SEO
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.href = canonicalUrl;
+
+    let ogUrlMeta = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (!ogUrlMeta) {
+      ogUrlMeta = document.createElement('meta');
+      ogUrlMeta.setAttribute('property', 'og:url');
+      document.head.appendChild(ogUrlMeta);
+    }
+    ogUrlMeta.setAttribute('content', canonicalUrl);
   }, []);
 
   useEffect(() => {
@@ -847,8 +877,31 @@ function WorkspaceApp() {
   }
 
   if (!user || phoneRecoveryActive) {
+    if (!phoneRecoveryActive && authScreen === 'landing') {
+      return (
+        <LandingPage
+          onSignIn={() => {
+            setAuthError('');
+            setAuthNotice('');
+            setAuthScreen('signin');
+          }}
+          onStartFree={() => {
+            setAuthError('');
+            setAuthNotice('');
+            setAuthScreen('signup');
+          }}
+          contactEmail={billingConfig?.supportContact}
+        />
+      );
+    }
     return (
       <AuthGate
+        initialMode={authScreen === 'signup' ? 'signup' : 'signin'}
+        onBackToHome={() => {
+          setAuthError('');
+          setAuthNotice('');
+          setAuthScreen('landing');
+        }}
         onGoogleSignIn={handleGoogleSignIn}
         onEmailSignIn={handleEmailSignIn}
         onEmailSignUp={handleEmailSignUp}
@@ -1644,7 +1697,7 @@ function WorkspaceApp() {
           )}
 
           <footer className="pt-8 pb-2 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>© {new Date().getFullYear()} HR Operations Suite</span>
+            <span>© {new Date().getFullYear()} Hyrloom</span>
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -1737,7 +1790,7 @@ function WorkspaceApp() {
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-bold text-slate-900 dark:text-slate-50 leading-snug">
-              Welcome {welcomeMsg.name} to HR Operations Suite
+              Welcome {welcomeMsg.name} to Hyrloom
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
               Your workspace is ready. Let&apos;s get started.

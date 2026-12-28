@@ -12,6 +12,7 @@ const SIZE_MAP = {
   xl: 'w-14 h-14',
 };
 
+/** Unique Hyrloom woven-H geometric brand mark */
 export function AppLogo({ size = 'md', className = '' }: AppLogoProps) {
   return (
     <svg
@@ -22,25 +23,47 @@ export function AppLogo({ size = 'md', className = '' }: AppLogoProps) {
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="hr-suite-bg" x1="4" y1="2" x2="44" y2="46" gradientUnits="userSpaceOnUse">
+        <linearGradient id="hyrloom-bg" x1="2" y1="2" x2="46" y2="46" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#14b8a6" />
-          <stop offset="55%" stopColor="#0f766e" />
-          <stop offset="100%" stopColor="#0f172a" />
+          <stop offset="48%" stopColor="#0f766e" />
+          <stop offset="100%" stopColor="#08212b" />
         </linearGradient>
-        <linearGradient id="hr-suite-mark" x1="12" y1="12" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#f0fdfa" />
+        <linearGradient id="hyrloom-pillar" x1="12" y1="10" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#f8fafc" />
+          <stop offset="100%" stopColor="#ccfbf1" />
+        </linearGradient>
+        <linearGradient id="hyrloom-ribbon" x1="14" y1="30" x2="34" y2="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#2dd4bf" />
           <stop offset="100%" stopColor="#99f6e4" />
         </linearGradient>
+        <linearGradient id="hyrloom-spark" x1="21" y1="20" x2="27" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="100%" stopColor="#f59e0b" />
+        </linearGradient>
       </defs>
-      <rect width="48" height="48" rx="13" fill="url(#hr-suite-bg)" />
-      <rect x="0.75" y="0.75" width="46.5" height="46.5" rx="12.25" stroke="white" strokeOpacity="0.18" strokeWidth="1.5" />
-      <circle cx="17.5" cy="17.5" r="4.25" fill="url(#hr-suite-mark)" />
-      <circle cx="30.5" cy="17.5" r="4.25" fill="#5eead4" fillOpacity="0.9" />
+
+      {/* Rounded squircle emblem */}
+      <rect width="48" height="48" rx="13" fill="url(#hyrloom-bg)" />
+      <rect x="0.75" y="0.75" width="46.5" height="46.5" rx="12.25" stroke="white" strokeOpacity="0.2" strokeWidth="1.5" />
+
+      {/* Left & right sculpted loom pillars */}
+      <rect x="11.5" y="10.5" width="6.5" height="27" rx="3.25" fill="url(#hyrloom-pillar)" />
+      <rect x="30" y="10.5" width="6.5" height="27" rx="3.25" fill="url(#hyrloom-pillar)" />
+
+      {/* Interwoven diagonal shuttle crossbar forming the H */}
       <path
-        d="M11 33.2C11 28.4 14.3 25 18.6 25C20.9 25 22.9 26 24 27.6C25.1 26 27.1 25 29.4 25C33.7 25 37 28.4 37 33.2C37 34.4 36.1 35.3 34.9 35.3H13.1C11.9 35.3 11 34.4 11 33.2Z"
-        fill="url(#hr-suite-mark)"
+        d="M14 26.2C17.8 22.8 20.6 21.8 24 21.8C27.4 21.8 30.2 20.8 34 17.6L34.5 23.2C30.8 26.4 27.9 27.4 24 27.4C20.2 27.4 17.4 28.4 13.5 31.6L14 26.2Z"
+        fill="url(#hyrloom-ribbon)"
       />
-      <circle cx="24" cy="30.3" r="2.2" fill="#0f766e" />
+
+      {/* Warm amber focal diamond node representing human connection */}
+      <path
+        d="M24 20.2L27.9 24L24 27.8L20.1 24L24 20.2Z"
+        fill="url(#hyrloom-spark)"
+        stroke="#08212b"
+        strokeOpacity="0.35"
+        strokeWidth="1"
+      />
     </svg>
   );
 }

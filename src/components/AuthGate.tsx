@@ -42,6 +42,8 @@ interface AuthGateProps {
   error: string;
   notice: string;
   clearFeedback: () => void;
+  initialMode?: 'signin' | 'signup';
+  onBackToHome?: () => void;
 }
 
 function getPasswordStrength(pw: string): { score: number; label: string; color: string } {
@@ -75,8 +77,10 @@ export function AuthGate({
   error,
   notice,
   clearFeedback,
+  initialMode = 'signin',
+  onBackToHome,
 }: AuthGateProps) {
-  const [mode, setMode] = useState<AuthMode>('signin');
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [method, setMethod] = useState<AuthMethod>('email');
   const [forgotMethod, setForgotMethod] = useState<ForgotMethod>('email');
 
@@ -305,7 +309,7 @@ export function AuthGate({
           <div className="relative z-10 p-10 flex items-center gap-3 text-white">
             <AppLogo size="md" />
             <div>
-              <div className="text-base font-bold tracking-tight leading-tight">HR Operations Suite</div>
+              <div className="text-base font-bold tracking-tight leading-tight">Hyrloom</div>
               <div className="text-[11px] text-white/70">People &amp; Hiring Platform</div>
             </div>
           </div>
@@ -339,11 +343,21 @@ export function AuthGate({
 
         {/* Auth form panel */}
         <div className="p-7 sm:p-10 md:p-12 flex flex-col justify-center bg-white dark:bg-slate-900">
+          {onBackToHome && !phoneRecoveryActive && (
+            <button
+              type="button"
+              onClick={onBackToHome}
+              className="self-start mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to overview
+            </button>
+          )}
           {/* App icon + greeting */}
           <div className="flex items-center gap-3 mb-2 md:hidden">
             <AppLogo size="lg" />
             <div className="text-base font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-              HR Operations Suite
+              Hyrloom
             </div>
           </div>
 
@@ -366,7 +380,7 @@ export function AuthGate({
                   ? 'Recover access using your email link or SMS phone verification.'
                   : mode === 'signup'
                     ? 'Create your account with email & password, phone OTP, or Google.'
-                    : 'Sign in to continue to HR Operations Suite.'}
+                    : 'Sign in to continue to Hyrloom.'}
             </p>
           </div>
 

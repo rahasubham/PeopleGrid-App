@@ -1388,6 +1388,45 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
 });
 
 async function start() {
+  // Dynamic SEO endpoints (always emit valid absolute URLs for the active domain)
+  const resolvePublicOrigin = (req: express.Request): string => {
+    const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    if (/^https?:\/\/[^/\s]+/i.test(configured)) return configured;
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.get('host') || `localhost:${PORT}`).split(',')[0].trim();
+    const safeHost = host.replace(/[^a-zA-Z0-9.:-]/g, '');
+    const safeProto = proto === 'http' ? 'http' : 'https';
+    return `${safeProto}://${safeHost}`;
+  };
+
+  app.get('/robots.txt', (req, res) => {
+    const origin = resolvePublicOrigin(req);
+    res.type('text/plain; charset=utf-8').send(
+      `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`
+    );
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const origin = resolvePublicOrigin(req);
+    const escaped = origin
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const lastmod = new Date().toISOString().slice(0, 10);
+    res.type('application/xml; charset=utf-8').send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+      `  <url>\n` +
+      `    <loc>${escaped}/</loc>\n` +
+      `    <lastmod>${lastmod}</lastmod>\n` +
+      `    <changefreq>weekly</changefreq>\n` +
+      `    <priority>1.0</priority>\n` +
+      `  </url>\n` +
+      `</urlset>\n`
+    );
+  });
+
   if (!IS_PROD) {
     const { createServer } = await import('vite');
     const vite = await createServer({
@@ -1437,7 +1476,7 @@ async function start() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`HR Operations Suite running on http://localhost:${PORT}`);
+    console.log(`Hyrloom running on http://localhost:${PORT}`);
   });
 }
 

@@ -1,6 +1,6 @@
-# HR Operations Suite
+# Hyrloom
 
-**HR Operations Suite** is an all-in-one HR workspace for managing hiring, AI-powered candidate interviews, employees, leave requests, company policies, payroll summaries, and day-to-day HR questions—all in one clean, browser-based app.
+**Hyrloom** is an all-in-one HR workspace for managing hiring, AI-powered candidate interviews, employees, leave requests, company policies, payroll summaries, and day-to-day HR questions—all in one clean, browser-based app.
 
 It is designed so **each company gets its own private workspace** with custom branding, team roles, and secure cloud storage. You can use it internally for one company or offer it to multiple client companies from the same account.
 
@@ -76,7 +76,7 @@ It is designed so **each company gets its own private workspace** with custom br
 - Global quick search bar in the header to jump instantly to any employee, candidate, or job.
 
 ### 11. Built-In Sales Kit *(Optional)*
-- Toggle **Show Freelancer & Agency Sales Kit in navigation** in Settings to access a ready-to-use 60-second demo script, outreach templates, proposal guide, and plan cheat sheet focused on selling HR Operations Suite and AI Interviews.
+- Toggle **Show Freelancer & Agency Sales Kit in navigation** in Settings to access a ready-to-use 60-second demo script, outreach templates, proposal guide, and plan cheat sheet focused on selling Hyrloom and AI Interviews.
 
 ### 12. Data Backup & Sample Data
 - Load realistic sample HR data with one click to test every screen immediately.

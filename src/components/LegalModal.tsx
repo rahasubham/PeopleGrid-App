@@ -18,7 +18,7 @@ export function LegalModal({
   open,
   initialTab = 'terms',
   onClose,
-  appName = 'HR Operations Suite',
+  appName = 'Hyrloom',
   contact,
 }: LegalModalProps) {
   const [tab, setTab] = useState<LegalTab>(initialTab);

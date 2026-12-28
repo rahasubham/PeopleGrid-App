@@ -90,7 +90,7 @@ export function PaymentCheckoutModal({
 
   const hasUpi = Boolean(billingConfig?.upiId?.trim());
   const hasBank = Boolean(billingConfig?.bankAccountNumber?.trim() && billingConfig?.bankIfsc?.trim());
-  const payeeName = billingConfig?.payeeName?.trim() || 'HR Operations Suite';
+  const payeeName = billingConfig?.payeeName?.trim() || 'Hyrloom';
   const isUpiMethod = method === 'gpay' || method === 'phonepe' || method === 'paytm' || method === 'upi';
 
   const upiQuery = useMemo(() => {
